@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Live Stock Drop & Recovery Analyzer</title>
+    <style>
+        :root { 
+            --bg-primary: #0f172a; 
+            --bg-secondary: #1e293b; 
+            --text-main: #f8fafc; 
+            --text-muted: #94a3b8; 
+            --accent: #38bdf8; 
+            --success: #4ade80; 
+            --danger: #f87171; 
+            --warning-bg: rgba(239, 68, 68, 0.12);
+            --warning-border: rgba(239, 68, 68, 0.4);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Times New Roman'; }
+        body { background-color: var(--bg-primary); color: var(--text-main); display: flex; height: 100vh; }
+        .sidebar { width: 240px; background-color: var(--bg-secondary); border-right: 1px solid #334155; padding: 20px 0; flex-shrink: 0; }
+        .sidebar-title { padding: 0 20px 15px 20px; font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; border-bottom: 1px solid #334155; }
+        .stock-link { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 15px 20px; color: var(--text-muted); text-decoration: none; font-weight: 600; }
+        .stock-link:hover { background: rgba(255,255,255,0.03); color: #fff; }
+        .stock-link.active { background: rgba(56,189,248,0.1); color: var(--accent); border-left: 4px solid var(--accent); }
+        .live-indicator { width: 8px; height: 8px; background-color: var(--danger); border-radius: 50%; display: none; box-shadow: 0 0 8px var(--danger); }
+        .main-content { flex: 1; padding: 40px; overflow-y: auto; }
+        .alert-ribbon { background-color: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: 8px; padding: 15px 20px; margin-bottom: 25px; display: flex; align-items: center; gap: 12px; }
+        .alert-dot { width: 10px; height: 10px; background-color: var(--danger); border-radius: 50%; display: inline-block; box-shadow: 0 0 8px var(--danger); }
+
+        /* Expandable Box Styles */
+        .hover-card-trigger { background: var(--bg-secondary); border: 1px solid #334155; border-radius: 8px; padding: 20px; margin-bottom: 25px; cursor: pointer; transition: all 0.3s ease; overflow: hidden; max-height: 90px; }
+        .hover-card-trigger:hover { max-height: 400px; border-color: var(--accent); }
+        .card-header-summary { display: flex; justify-content: space-between; align-items: center; }
+        .google-finance-table { width: 100%; margin-top: 20px; border-top: 1px solid #334155; padding-top: 15px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
+        .gf-cell { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.03); font-size: 0.85rem; }
+        .gf-label { color: var(--text-muted); }
+
+        /* Calculator Ribbon Styling */
+        .calculator-strip { background-color: var(--bg-secondary); border: 1px solid #334155; border-radius: 8px; padding: 15px 20px; margin-bottom: 25px; display: flex; align-items: center; gap: 20px; }
+        .calc-input-group { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; }
+        .calc-input { background: #0f172a; border: 1px solid #334155; border-radius: 4px; padding: 6px 10px; color: #fff; width: 80px; font-weight: bold; }
+        
+        .cards-container { display: flex; gap: 15px; margin-bottom: 25px; flex-wrap: wrap; }
+        .summary-card { background: #1e293b; padding: 15px 20px; border-radius: 8px; flex: 1; min-width: 220px; border: 1px solid #334155; }
+        .table-container { background-color: var(--bg-secondary); border: 1px solid #334155; border-radius: 8px; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 1300px; }
+        th, td { padding: 14px 16px; text-align: left; border-bottom: 1px solid #334155; font-size: 0.9rem; }
+        th { color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase; }
+        .positive { color: var(--success); }
+        .negative { color: var(--danger); }
+       .badge { 
+            padding: 4px 8px; 
+            border-radius: 4px; 
+            font-size: 0.75rem; 
+            font-weight: bold; 
+            display: inline-block; /* Keeps the badge container solid */
+            white-space: nowrap;   /* Forces text to never wrap or stack */
+        }
+        .badge-3pct { background-color: rgba(56, 189, 248, 0.15); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3); }
+        .badge-10pct { background-color: rgba(248, 113, 113, 0.15); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.3); }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="sidebar-title">Select Asset</div>
+        <div class="stock-tabs-container">
+            <a href="/?ticker=SPY" class="stock-link {% if ticker == 'SPY' %}active{% endif %}" data-ticker="SPY">
+                <div>SPY <span style="font-size:0.75rem; font-weight:normal; display:block;">S&P 500 ETF</span></div>
+                <span class="live-indicator"></span>
+            </a>
+            <a href="/?ticker=AAPL" class="stock-link {% if ticker == 'AAPL' %}active{% endif %}" data-ticker="AAPL">
+                <div>AAPL <span style="font-size:0.75rem; font-weight:normal; display:block;">Apple Inc.</span></div>
+                <span class="live-indicator"></span>
+            </a>
+            <a href="/?ticker=TSLA" class="stock-link {% if ticker == 'TSLA' %}active{% endif %}" data-ticker="TSLA">
+                <div>TSLA <span style="font-size:0.75rem; font-weight:normal; display:block;">Tesla Inc.</span></div>
+                <span class="live-indicator"></span>
+            </a>
+            <a href="/?ticker=NVDA" class="stock-link {% if ticker == 'NVDA' %}active{% endif %}" data-ticker="NVDA">
+                <div>NVDA <span style="font-size:0.75rem; font-weight:normal; display:block;">NVIDIA Corp.</span></div>
+                <span class="live-indicator"></span>
+            </a>
+        </div>
+    </div>
+
+    <div class="main-content">
+        {% if live_alert %}
+        <div class="alert-ribbon">
+            <span class="alert-dot"></span>
+            <p style="font-size: 0.95rem; font-weight: 500; color: #fff;">
+                <strong style="color: var(--danger);">ALERT:</strong> <strong>{{ ticker }}</strong> is currently down <span style="color: var(--danger); font-weight: bold;">{{ live_alert.drop_pct }}%</span> over the last 5 trading days! (Current: ${{ live_alert.current_price }} vs 5 Days Ago: ${{ live_alert.past_price }})
+            </p>
+        </div>
+        {% endif %}
+
+        {% if card %}
+        <div class="hover-card-trigger">
+            <div class="card-header-summary">
+                <div>
+                    <span style="font-size: 1.85rem; font-weight: bold; margin-right: 8px;">${{ card.price }}</span>
+                    <span style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">USD</span>
+                    <span style="margin-left: 15px; padding: 4px 10px; border-radius: 6px; font-weight: bold; font-size: 0.9rem; background: {% if card.diff >= 0 %}rgba(74,222,128,0.12){% else %}rgba(248,113,113,0.12){% endif %}; color: {% if card.diff >= 0 %}var(--success){% else %}var(--danger){% endif %};">
+                        {% if card.diff >= 0 %}▲{% else %}▼{% endif %} {{ card.pct }}% ({{ card.diff }}) Today
+                    </span>
+                </div>
+                <div style="text-align: right; font-size: 0.82rem; color: var(--text-muted)">
+                    <div>After Hours: <span style="color: #fff; font-weight: 600;">${{ card.after_hours }}</span> <span style="color: {% if card.ah_diff >= 0 %}var(--success){% else %}var(--danger){% endif %}">({{ card.ah_pct }}%)</span></div>
+                    <div style="font-size: 0.75rem; margin-top: 3px;">Hover to view market fundamentals ↓</div>
+                </div>
+            </div>
+            
+            <div class="google-finance-table">
+                <div class="gf-column">
+                    <div class="gf-cell"><span class="gf-label">Open</span><strong>${{ card.open }}</strong></div>
+                    <div class="gf-cell"><span class="gf-label">High</span><strong>${{ card.high }}</strong></div>
+                    <div class="gf-cell"><span class="gf-label">Low</span><strong>${{ card.low }}</strong></div>
+                </div>
+                <div class="gf-column">
+                    <div class="gf-cell"><span class="gf-label">Mkt Cap</span><strong>{{ card.mkt_cap }}</strong></div>
+                    <div class="gf-cell"><span class="gf-label">P/E Ratio</span><strong>{{ card.pe_ratio }}</strong></div>
+                    <div class="gf-cell"><span class="gf-label">Prev Close</span><strong>${{ card.prev_close }}</strong></div>
+                </div>
+                <div class="gf-column">
+                    <div class="gf-cell"><span class="gf-label">52-Wk High</span><strong>${{ card.high_52wk }}</strong></div>
+                    <div class="gf-cell"><span class="gf-label">52-Wk Low</span><strong>${{ card.low_52wk }}</strong></div>
+                    <div class="gf-cell"><span class="gf-label">Div Yield</span><strong>{{ card.dividend }} ({{ card.q_div }})</strong></div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <header style="margin-bottom: 30px;">
+            <h1>{{ ticker }} Advanced Trend Matrix</h1>
+            <p style="color: var(--text-muted)">Comprehensive tracking combining static forward lookarounds with real-time bottom capitulation cycle monitoring.</p>
+        </header>
+
+        <div class="cards-container">
+            <div class="summary-card">
+                <p style="font-size:0.8rem; color:var(--text-muted); text-transform:uppercase; margin-bottom:5px;">Avg 3% Drop (1W)</p>
+                <h2 style="font-size:1.5rem; color: var(--accent);">{{ avg_1w }}</h2>
+            </div>
+            <div class="summary-card">
+                <p style="font-size:0.8rem; color:var(--text-muted); text-transform:uppercase; margin-bottom:5px;">Avg 10% Drop (3M)</p>
+                <h2 style="font-size:1.5rem; color: var(--success);">{{ avg_3m }}</h2>
+            </div>
+            <div class="summary-card">
+                <p style="font-size:0.8rem; color:var(--text-muted); text-transform:uppercase; margin-bottom:5px;">3% Recovery Speed</p>
+                <h2 style="font-size:1.5rem; color: #c084fc;">{{ avg_days_3pct }}</h2>
+            </div>
+            <div class="summary-card">
+                <p style="font-size:0.8rem; color:var(--text-muted); text-transform:uppercase; margin-bottom:5px;">10% Recovery Speed</p>
+                <h2 style="font-size:1.5rem; color: #fb923c;">{{ avg_days_10pct }}</h2>
+            </div>
+        </div>
+
+        <!-- Calculator Input Strip -->
+        <div class="calculator-strip">
+            <strong style="font-size:0.85rem; text-transform:uppercase; letter-spacing:0.5px;">Interactive Profit Matrix</strong>
+            <div class="calc-input-group">
+                <label>Units at Trigger:</label>
+                <input type="number" id="units_trigger" class="calc-input" value="10" min="0" oninput="calculateDollarReturns()">
+            </div>
+            <div class="calc-input-group">
+                <label>Units at Post-Crash Low:</label>
+                <input type="number" id="units_low" class="calc-input" value="0" min="0" oninput="calculateDollarReturns()">
+            </div>
+        </div>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Condition</th>
+                        <th>Trigger Price</th>
+                        <th>Price 1W</th>
+                        <th>1W Return</th>
+                        <th>Price 3M</th>
+                        <th>3M Return</th>
+                        <th>Post-Crash Low</th>
+                        <th>Return From Low</th>
+                        <th>Return ($) at Trigger</th>
+                        <th>Return ($) at Low</th>
+                        <th>Days To Recover</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for event in events %}
+                    <tr class="data-row" 
+                        data-trigger-price="{{ event.startPrice }}"
+                        data-price-1w="{{ event.price1w }}"
+                        data-price-3m="{{ event.price3m }}"
+                        data-post-low="{{ event.postLow }}"
+                        data-type="{{ event.type }}">
+                        <td><strong>{{ event.date }}</strong></td>
+                        <td>
+                            <span class="badge {% if event.type == '3% Short Drop' %}badge-3pct{% else %}badge-10pct{% endif %}">
+                                {{ event.type }}
+                            </span>
+                        </td>
+                        <td>${{ event.startPrice }}</td>
+                        <td>{% if event.price1w != 'N/A' %}${{ event.price1w }}{% else %}<span style="color:var(--text-muted)">-</span>{% endif %}</td>
+                        <td class="{% if event.change1w >= 0 %}positive{% else %}negative{% endif %}">
+                            {% if event.price1w != 'N/A' %}{% if event.change1w >= 0 %}▲{% else %}▼{% endif %} {{ event.change1w | abs }}%{% else %}-{% endif %}
+                        </td>
+                        <td>{% if event.price3m != 'N/A' %}${{ event.price3m }}{% else %}<span style="color:var(--text-muted)">-</span>{% endif %}</td>
+                        <td class="{% if event.change3m >= 0 %}positive{% else %}negative{% endif %}">
+                            {% if event.price3m != 'N/A' %}{% if event.change3m >= 0 %}▲{% else %}▼{% endif %} {{ event.change3m | abs }}%{% else %}-{% endif %}
+                        </td>
+                        <td style="color: var(--danger)">${{ event.postLow }}</td>
+                        <td class="positive">▲ {{ event.returnFromLow }}%</td>
+                        
+                        <!-- Real-time Multiplied Calculation Nodes -->
+                        <td class="trigger-dollar-cell" style="font-weight: 600;">-</td>
+                        <td class="low-dollar-cell" style="font-weight: 600;">-</td>
+                        
+                        <td><strong>{{ event.daysToRecover }}</strong></td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="12" style="text-align: center; color: var(--text-muted);">No asset metrics tracked.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        function calculateDollarReturns() {
+            const unitsTrigger = parseFloat(document.getElementById('units_trigger').value) || 0;
+            const unitsLow = parseFloat(document.getElementById('units_low').value) || 0;
+            
+            document.querySelectorAll('.data-row').forEach(row => {
+                const triggerPrice = parseFloat(row.getAttribute('data-trigger-price')) || 0;
+                const price1w = parseFloat(row.getAttribute('data-price-1w'));
+                const price3m = parseFloat(row.getAttribute('data-price-3m'));
+                const postLow = parseFloat(row.getAttribute('data-post-low')) || 0;
+                const type = row.getAttribute('data-type');
+                
+                const triggerCell = row.querySelector('.trigger-dollar-cell');
+                const lowCell = row.querySelector('.low-dollar-cell');
+                
+                // 1. Calculate Trigger Returns
+                let futurePrice = 0;
+                if (type === '3% Short Drop' && !isNaN(price1w)) futurePrice = price1w;
+                else if (type === '10% Deep Drop' && !isNaN(price3m)) futurePrice = price3m;
+                
+                if (futurePrice > 0) {
+                    const totalProfitTrigger = (futurePrice - triggerPrice) * unitsTrigger;
+                    triggerCell.textContent = (totalProfitTrigger >= 0 ? '+$' : '-$') + Math.abs(totalProfitTrigger).toFixed(2);
+                    triggerCell.className = totalProfitTrigger >= 0 ? 'positive' : 'negative';
+                } else {
+                    triggerCell.textContent = 'N/A';
+                    triggerCell.className = '';
+                    triggerCell.style.color = 'var(--text-muted)';
+                }
+                
+                // 2. Fixed Low Return Calculation Engine Multiplier (Now accurately tracking 0 inputs!)
+                const totalProfitLow = (triggerPrice - postLow) * unitsLow;
+                lowCell.textContent = '+$' + totalProfitLow.toFixed(2);
+                lowCell.className = 'positive';
+            });
+        }
+
+        function updateLiveAlertIndicators() {
+            fetch('/api/alerts')
+                .then(response => response.json())
+                .then(data => {
+                    document.querySelectorAll('.stock-link').forEach(link => {
+                        const ticker = link.getAttribute('data-ticker');
+                        const dot = link.querySelector('.live-indicator');
+                        if (data[ticker] === true) {
+                            dot.style.display = 'inline-block';
+                        } else {
+                            dot.style.display = 'none';
+                        }
+                    });
+                })
+                .catch(err => console.error("Error pooling indicators:", err));
+        }
+
+        calculateDollarReturns();
+        updateLiveAlertIndicators();
+        setInterval(updateLiveAlertIndicators, 300000);
+    </script>
+
+</body>
+</html>
