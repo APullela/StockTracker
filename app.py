@@ -2,7 +2,7 @@ from flask import Flask, render_template, request, jsonify
 import pandas as pd
 import yfinance as yf
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=".")
 
 def check_live_alert_status(ticker_symbol):
     try:
